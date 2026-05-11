@@ -1,0 +1,50 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+    env:
+      APP_NAME: gh-run-local
+      PORT: 4040
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: pm2 restart or start
+        run: |
+          if pm2 describe "$APP_NAME" >/dev/null 2>&1; then
+            pm2 restart "$APP_NAME" --update-env
+          else
+            pm2 start index.js --name "$APP_NAME"
+          fi
+          pm2 save
+
+      - name: smoke test /healthz
+        run: |
+          for i in {1..10}; do
+            if curl -fsS "http://127.0.0.1:${PORT}/healthz"; then exit 0; fi
+            sleep 1
+          done
+          echo "healthz failed" >&2
+          pm2 logs "$APP_NAME" --lines 50 --nostream || true
+          exit 1
