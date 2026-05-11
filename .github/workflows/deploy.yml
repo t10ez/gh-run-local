@@ -33,13 +33,10 @@ jobs:
       - name: install pm2 (in setup-node prefix)
         run: npm i -g pm2
 
-      - name: pm2 restart or start
+      - name: pm2 (re)start fresh
         run: |
-          if pm2 describe "$APP_NAME" >/dev/null 2>&1; then
-            pm2 restart "$APP_NAME" --update-env
-          else
-            pm2 start index.js --name "$APP_NAME"
-          fi
+          pm2 delete "$APP_NAME" 2>/dev/null || true
+          pm2 start index.js --name "$APP_NAME"
           pm2 save
 
       - name: smoke test /healthz
